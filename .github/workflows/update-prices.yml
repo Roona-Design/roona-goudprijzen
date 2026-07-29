@@ -2,12 +2,14 @@ name: Roona goudprijzen bijwerken
 
 on:
   workflow_dispatch:
+
   push:
     branches:
       - main
     paths:
       - generate_prices.py
       - .github/workflows/update-prices.yml
+
   schedule:
     - cron: "7,22,37,52 * * * *"
 
@@ -25,6 +27,7 @@ jobs:
     name: Prijspagina maken
     runs-on: ubuntu-latest
     timeout-minutes: 10
+
     env:
       ROONA_MARGES_JSON: ${{ secrets.ROONA_MARGES_JSON }}
 
@@ -41,22 +44,28 @@ jobs:
         run: python generate_prices.py
 
       - name: GitHub Pages configureren
-        uses: actions/configure-pages@v5
+        uses: actions/configure-pages@v6
 
       - name: Prijspagina uploaden
-        uses: actions/upload-pages-artifact@v4
+        uses: actions/upload-pages-artifact@v5
         with:
           path: public
+          include-hidden-files: true
 
   deploy:
     name: Prijspagina publiceren
     runs-on: ubuntu-latest
     timeout-minutes: 10
     needs: build
+
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
 
+    steps:
+      - name: Publiceren naar GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v5
     steps:
       - name: Publiceren naar GitHub Pages
         id: deployment
