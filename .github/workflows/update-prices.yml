@@ -9,7 +9,7 @@ on:
       - generate_prices.py
       - .github/workflows/update-prices.yml
   schedule:
-    - cron: "17 * * * *"
+    - cron: "7,22,37,52 * * * *"
 
 permissions:
   contents: read
