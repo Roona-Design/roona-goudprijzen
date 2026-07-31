@@ -1,4 +1,4 @@
-name: Roona goudprijzen bijwerken
+name: Roona goud- en zilverprijzen bijwerken
 
 on:
   workflow_dispatch:
@@ -9,8 +9,6 @@ on:
     paths:
       - generate_prices.py
       - .github/workflows/update-prices.yml
-
-
 
 permissions:
   contents: read
@@ -29,6 +27,7 @@ jobs:
 
     env:
       ROONA_MARGES_JSON: ${{ secrets.ROONA_MARGES_JSON }}
+      ROONA_ZILVER_MARGES_JSON: ${{ secrets.ROONA_ZILVER_MARGES_JSON }}
 
     steps:
       - name: Repository ophalen
