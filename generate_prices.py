@@ -316,11 +316,11 @@ def percentage_html(percentage: Decimal) -> str:
 def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgewerkt):
     goudregels = maak_tabelregels(goudprijzen)
     zilverregels = maak_tabelregels(zilverprijzen)
+    goud_chart = maak_svg_chart(historie, "gold_usd", "#c99200", "#f4e4b9")
+    zilver_chart = maak_svg_chart(historie, "silver_usd", "#92989d", "#eceeef")
+    goud_pct = verandering_percentage(historie, "gold_usd")
+    zilver_pct = verandering_percentage(historie, "silver_usd")
     bijgewerkt_tekst = bijgewerkt.astimezone(AMSTERDAM).strftime("%d-%m-%Y om %H:%M")
-    goud_pct = verandering_percentage(historie, "gold_usd_oz")
-    zilver_pct = verandering_percentage(historie, "silver_usd_oz")
-    goud_chart = maak_svg_chart(historie, "gold_usd_oz", "#c8920b", "#e4bd58")
-    zilver_chart = maak_svg_chart(historie, "silver_usd_oz", "#8f969d", "#c8cdd2")
 
     return f'''<!doctype html>
 <html lang="nl">
@@ -331,38 +331,131 @@ def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgew
 <meta name="description" content="Actuele indicatieve goud- en zilverinkoopprijzen bij Roona.">
 <title>Actuele goud- en zilverinkoopprijzen | Roona</title>
 <style>
-:root{{--bg:#f5f2ed;--paper:#fbfaf7;--text:#17221f;--muted:#666b69;--line:#e4ddd2;--gold:#c8920b;--gold-soft:#f4ead2;--silver:#8f969d;--silver-soft:#eceff1;--green:#1f8a47;--red:#c23b32;--dark:#0d2924}}
-*{{box-sizing:border-box}} html,body{{margin:0;min-height:100%;background:radial-gradient(circle at 80% 3%,#fff 0,#f7f4ef 38%,#f2eee8 100%);color:var(--text);font-family:Arial,Helvetica,sans-serif;line-height:1.45}}
-body{{padding:24px 0 0}} .page{{width:min(1180px,calc(100% - 32px));margin:auto}}
-.hero{{display:flex;justify-content:space-between;gap:40px;align-items:flex-start;padding:0 4px 18px}} h1{{font:500 clamp(38px,5.3vw,62px)/1.03 Georgia,"Times New Roman",serif;letter-spacing:-.035em;margin:0 0 18px;max-width:680px}} .intro{{max-width:640px;margin:0;color:#474d4b;font-size:17px;line-height:1.75}} .logo{{width:150px;height:auto;object-fit:contain;margin-top:0}} .status{{display:inline-flex;align-items:center;gap:10px;margin-top:16px;padding:8px 14px;border-radius:999px;background:#e8eee7;color:#235f38;font-weight:700;font-size:14px}} .status:before{{content:"";width:9px;height:9px;border-radius:50%;background:#278444}}
-.notice{{display:flex;align-items:center;gap:20px;margin:0 0 22px;padding:18px 24px;border:1px solid #e2c477;border-radius:15px;background:rgba(255,252,245,.72)}} .notice-icon{{width:48px;height:48px;display:grid;place-items:center;color:var(--gold);font-size:30px;flex:0 0 auto}} .notice strong{{display:block;font-size:16px;margin-bottom:4px}} .notice span{{color:#626765}}
-.layout{{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(350px,.95fr);gap:26px;align-items:start}} .tables{{display:grid;gap:18px}} .table-card,.chart-card{{background:rgba(255,255,255,.72);border:1px solid var(--line);border-radius:18px;box-shadow:0 8px 22px rgba(31,35,33,.07);overflow:hidden}} .table-card{{padding:8px}} table{{width:100%;border-collapse:collapse;background:rgba(255,255,255,.72);border-radius:13px;overflow:hidden}} th{{padding:15px 20px;text-align:left;text-transform:uppercase;font-size:12px;letter-spacing:.02em}} th:last-child,td:last-child{{text-align:right}} .gold-head th{{background:linear-gradient(90deg,#f5ead0,#fbf7ef)}} .silver-head th{{background:linear-gradient(90deg,#e9ecee,#f8f9f9)}} td{{padding:12px 20px;border-top:1px solid #e8e2d9}} td strong{{display:block;font-size:18px}} td span{{display:block;color:var(--muted);font-size:12px;margin-top:1px}} td:last-child{{font-size:21px;font-weight:700;white-space:nowrap}}
-.market-title{{margin:14px 0 16px;font-size:21px}} .charts{{display:grid;gap:18px}} .chart-card{{padding:20px 18px 10px}} .chart-top{{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:5px}} .chart-name{{font-weight:700;font-size:16px}} .quote{{font-weight:700;font-size:17px;white-space:nowrap}} .change{{font-size:14px;margin-left:8px}} .up{{color:var(--green)}} .down{{color:var(--red)}} .flat{{color:#777}} .period{{display:inline-block;margin:2px 0 6px;padding:7px 13px;border-radius:999px;background:#f2ead8;color:#b57c00;font-size:12px;font-weight:700}} .silver-card .period{{background:#eceeef;color:#676d72}} svg{{display:block;width:100%;height:auto}} .grid{{stroke:#e7e2da;stroke-width:1}} .axis{{fill:#4f5552;font-size:12px}} .waiting{{fill:#777;font-size:13px}}
-.info-bar{{display:grid;grid-template-columns:1fr auto;gap:28px;align-items:center;margin:20px 0 18px;padding:16px 24px;border:1px solid #e1d6c4;border-radius:15px;background:rgba(255,255,255,.48)}} .info-text{{display:flex;gap:14px;align-items:center;color:#5a5f5c;font-size:14px}} .info-symbol{{font:28px Georgia,serif;color:#a78a47}} .updated{{padding-left:34px;border-left:1px solid #ddd1bf;font-weight:700;white-space:nowrap}}
-.footer{{margin-top:0;background:var(--dark);color:#f1e5c5}} .footer-inner{{width:min(1180px,calc(100% - 32px));margin:auto;display:grid;grid-template-columns:repeat(3,1fr);padding:28px 12px;gap:0}} .trust{{display:flex;gap:15px;padding:0 26px;border-right:1px solid rgba(218,178,82,.35)}} .trust:last-child{{border-right:0}} .trust-icon{{font-size:28px;color:#d4a21a}} .trust strong{{display:block;margin-bottom:4px;font-size:14px}} .trust span{{display:block;color:#c8c9c1;font-size:13px}}
-@media(max-width:900px){{.layout{{grid-template-columns:1fr}} .market-title{{margin-top:6px}} .charts{{grid-template-columns:1fr 1fr}} .hero{{gap:16px}} .logo{{width:115px}}}}
-@media(max-width:650px){{body{{padding-top:14px}} .page{{width:min(100% - 18px,1180px)}} .hero{{display:block}} .logo{{position:absolute;right:18px;top:18px;width:76px;opacity:.95}} h1{{padding-right:72px;font-size:36px}} .intro{{font-size:15px}} .notice{{padding:15px;align-items:flex-start}} .layout{{gap:18px}} .charts{{grid-template-columns:1fr}} td,th{{padding:11px 12px}} td strong{{font-size:16px}} td:last-child{{font-size:18px}} .info-bar{{grid-template-columns:1fr;gap:12px}} .updated{{padding:12px 0 0;border-left:0;border-top:1px solid #ddd1bf;white-space:normal}} .footer-inner{{grid-template-columns:1fr;gap:18px}} .trust{{border-right:0;padding:0 8px}}}}
+:root{{--paper:#f7f4ee;--paper-2:#fbf9f5;--ink:#151b19;--muted:#626864;--line:#ded7cc;--gold:#cc9708;--gold-soft:#f6ecd5;--silver:#989da1;--silver-soft:#eceeef;--green:#15843c;--red:#d7352b;--dark:#06221d}}
+*{{box-sizing:border-box}}
+html,body{{margin:0;min-height:100%;background:radial-gradient(circle at 12% 4%,#fff 0,#faf8f4 35%,#f5f1ea 100%);color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.45}}
+body{{padding-top:22px}}
+.page{{width:min(1120px,calc(100% - 32px));margin:0 auto}}
+.hero{{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:42px;align-items:start;padding:0 2px 18px}}
+h1{{max-width:610px;margin:0 0 16px;font:500 clamp(42px,5.1vw,61px)/1.03 Georgia,"Times New Roman",serif;letter-spacing:-.035em;color:#0f2521}}
+.intro{{max-width:610px;margin:0;color:#4e5552;font-size:16px;line-height:1.75}}
+.logo{{width:150px;height:auto;justify-self:end;margin-top:0}}
+.status{{display:inline-flex;align-items:center;gap:10px;margin-top:15px;padding:8px 14px;border-radius:999px;background:#e8eee5;color:#285f39;font-size:14px;font-weight:700}}
+.status:before{{content:"";width:9px;height:9px;border-radius:50%;background:#208443}}
+.notice{{display:grid;grid-template-columns:52px 1fr;gap:18px;align-items:center;margin:0 0 16px;padding:17px 22px;border:1px solid #e2c779;border-radius:15px;background:rgba(255,252,246,.72)}}
+.notice-icon{{width:46px;height:46px;display:grid;place-items:center;color:var(--gold)}}
+.notice-icon svg{{width:38px;height:38px}}
+.notice strong{{display:block;margin-bottom:3px;font-size:16px}}
+.notice span{{display:block;color:#626765;font-size:14px}}
+.layout{{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(330px,.92fr);gap:34px;align-items:start}}
+.tables{{display:grid;gap:13px}}
+.table-card,.chart-card{{overflow:hidden;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.78);box-shadow:0 8px 23px rgba(25,31,28,.08)}}
+.table-card{{padding:7px}}
+table{{width:100%;border-collapse:collapse;overflow:hidden;border-radius:13px;background:rgba(255,255,255,.82)}}
+th{{height:54px;padding:12px 20px;text-align:left;text-transform:uppercase;font-size:12px;font-weight:600;letter-spacing:.01em}}
+th:last-child,td:last-child{{text-align:right}}
+.gold-head th{{background:linear-gradient(90deg,#f4ead1 0%,#fbf8f1 100%)}}
+.silver-head th{{background:linear-gradient(90deg,#e8ebed 0%,#f8f9f9 100%)}}
+.metal-label{{display:flex;align-items:center;gap:13px}}
+.metal-badge{{width:39px;height:39px;display:grid;place-items:center;border-radius:50%;color:#fff;font-size:19px;font-weight:700}}
+.gold-badge{{background:linear-gradient(145deg,#e8b313,#c78d00)}}
+.silver-badge{{background:linear-gradient(145deg,#b9bdc0,#858b90)}}
+td{{height:56px;padding:9px 20px;border-top:1px solid #e8e2d9}}
+td strong{{display:block;font-size:17px;line-height:1.18}}
+td span{{display:block;margin-top:2px;color:var(--muted);font-size:12px}}
+td:last-child{{font-size:20px;font-weight:700;white-space:nowrap}}
+.market-title{{margin:13px 0 14px;font-size:20px;line-height:1.2}}
+.charts{{display:grid;gap:17px}}
+.chart-card{{padding:19px 16px 11px;min-height:279px}}
+.chart-top{{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:3px}}
+.chart-name{{font-size:15px;font-weight:700}}
+.quote{{font-size:16px;font-weight:700;white-space:nowrap}}
+.change{{margin-left:7px;font-size:13px}}
+.up{{color:var(--green)}}.down{{color:var(--red)}}.flat{{color:#777}}
+.period{{display:inline-block;margin:2px 0 5px;padding:6px 12px;border-radius:999px;background:#f3e9d2;color:#b57d00;font-size:12px;font-weight:700}}
+.silver-card .period{{background:#eceeef;color:#666d72}}
+svg{{display:block;width:100%;height:auto}}
+.grid{{stroke:#e7e2da;stroke-width:1}}.axis{{fill:#4f5552;font-size:12px}}.waiting{{fill:#777;font-size:13px}}
+.info-bar{{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:30px;align-items:center;margin:18px 0 15px;padding:14px 24px;border:1px solid #dfd3c1;border-radius:15px;background:rgba(255,255,255,.48)}}
+.info-text{{display:flex;align-items:center;gap:13px;color:#5b605d;font-size:13px}}
+.info-symbol{{width:32px;height:32px;display:grid;place-items:center;flex:0 0 auto;border:2px solid #a89058;border-radius:50%;color:#9c8143;font:700 20px Georgia,serif}}
+.updated{{padding-left:34px;border-left:1px solid #ddd1bf;font-size:14px;font-weight:700;white-space:nowrap}}
+.footer{{margin-top:0;background:linear-gradient(90deg,#082720,#06211d 55%,#041c18);color:#f2e4bf}}
+.footer-inner{{width:min(1120px,calc(100% - 32px));margin:auto;display:grid;grid-template-columns:repeat(3,1fr);padding:27px 5px;gap:0}}
+.trust{{display:flex;gap:14px;padding:0 29px;border-right:1px solid rgba(218,178,82,.34)}}
+.trust:first-child{{padding-left:16px}}.trust:last-child{{border-right:0}}
+.trust-icon{{width:34px;height:34px;display:grid;place-items:center;flex:0 0 auto;color:#d9a51a;font-size:26px}}
+.trust strong{{display:block;margin-bottom:3px;font-size:14px}}
+.trust span{{display:block;color:#c7c9c2;font-size:13px}}
+@media(max-width:820px){{
+  .layout{{grid-template-columns:minmax(0,1.35fr) minmax(285px,.9fr);gap:20px}}
+  .page,.footer-inner{{width:min(100% - 20px,1120px)}}
+  .hero{{grid-template-columns:minmax(0,1fr) 115px;gap:18px}}
+  .logo{{width:112px}}
+  td,th{{padding-left:13px;padding-right:13px}}
+  td:last-child{{font-size:18px}}
+  .chart-card{{padding-left:12px;padding-right:12px}}
+}}
+@media(max-width:700px){{
+  body{{padding-top:13px}}
+  .page{{width:min(100% - 16px,1120px)}}
+  .hero{{display:block;position:relative;padding-bottom:15px}}
+  .logo{{position:absolute;right:4px;top:2px;width:76px}}
+  h1{{max-width:none;padding-right:82px;font-size:36px}}
+  .intro{{padding-right:0;font-size:15px}}
+  .notice{{grid-template-columns:42px 1fr;padding:14px;gap:12px;align-items:start}}
+  .notice-icon{{width:40px;height:40px}}
+  .layout{{grid-template-columns:1fr;gap:16px}}
+  .market-title{{margin-top:2px}}
+  .charts{{grid-template-columns:1fr}}
+  .chart-card{{min-height:0}}
+  th{{height:48px;padding:10px 12px;font-size:11px}}
+  td{{height:51px;padding:8px 12px}}
+  td strong{{font-size:16px}}
+  td:last-child{{font-size:18px}}
+  .metal-badge{{width:33px;height:33px;font-size:16px}}
+  .info-bar{{grid-template-columns:1fr;gap:11px;padding:14px 16px}}
+  .updated{{padding:11px 0 0;border-left:0;border-top:1px solid #ddd1bf;white-space:normal}}
+  .footer-inner{{grid-template-columns:1fr;gap:18px;padding:24px 16px}}
+  .trust,.trust:first-child{{padding:0;border-right:0}}
+}}
 </style>
 </head>
 <body>
 <main class="page">
-<header class="hero"><div><h1>Actuele goud- en zilverinkoopprijzen</h1><p class="intro">Onderstaande prijzen zijn indicatief. Goud wordt per gram weergegeven en zilver per kilogram. De definitieve waarde wordt vastgesteld na controle van gewicht en gehalte.</p><div class="status">Actuele koers</div></div><img class="logo" src="data:image/png;base64,{ROONA_LOGO_BASE64}" alt="Roona"></header>
-<section class="notice"><div class="notice-icon">♢</div><div><strong>Onze inkoopprijzen worden doorlopend afgestemd op de actuele marktbewegingen van goud en zilver.</strong><span>De grafieken tonen uitsluitend het internationale koersverloop per troy ounce.</span></div></section>
-<div class="layout">
-<section class="tables">
-<div class="table-card"><table><thead class="gold-head"><tr><th>● &nbsp; Goudgehalte</th><th>Inkoopprijs per gram</th></tr></thead><tbody>{goudregels}</tbody></table></div>
-<div class="table-card"><table><thead class="silver-head"><tr><th>● &nbsp; Zilvergehalte</th><th>Inkoopprijs per kilogram</th></tr></thead><tbody>{zilverregels}</tbody></table></div>
+<header class="hero">
+  <div>
+    <h1>Actuele goud- en zilverinkoopprijzen</h1>
+    <p class="intro">Onderstaande prijzen zijn indicatief. Goud wordt per gram weergegeven en zilver per kilogram. De definitieve waarde wordt vastgesteld na controle van gewicht en gehalte.</p>
+    <div class="status">Actuele koers</div>
+  </div>
+  <img class="logo" src="data:image/png;base64,{ROONA_LOGO_BASE64}" alt="Roona">
+</header>
+<section class="notice">
+  <div class="notice-icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 4 39 10v11c0 10-6.2 18.3-15 23-8.8-4.7-15-13-15-23V10L24 4Z" stroke="currentColor" stroke-width="3"/><path d="m17 23 5 5 10-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+  <div><strong>Onze inkoopprijzen worden doorlopend afgestemd op de actuele marktbewegingen van goud en zilver.</strong><span>De grafieken tonen uitsluitend het internationale koersverloop per troy ounce.</span></div>
 </section>
-<aside><h2 class="market-title">Marktbewegingen (troy ounce)</h2><div class="charts">
-<div class="chart-card"><div class="chart-top"><span class="chart-name">Goud (troy oz)</span><span class="quote">{usd_per_ounce(goud_usd)} {percentage_html(goud_pct)}</span></div><span class="period">24u</span>{goud_chart}</div>
-<div class="chart-card silver-card"><div class="chart-top"><span class="chart-name">Zilver (troy oz)</span><span class="quote">{usd_per_ounce(zilver_usd)} {percentage_html(zilver_pct)}</span></div><span class="period">24u</span>{zilver_chart}</div>
-</div></aside>
+<div class="layout">
+  <section class="tables">
+    <div class="table-card"><table><thead class="gold-head"><tr><th><span class="metal-label"><span class="metal-badge gold-badge">▰</span>Goudgehalte</span></th><th>Inkoopprijs per gram</th></tr></thead><tbody>{goudregels}</tbody></table></div>
+    <div class="table-card"><table><thead class="silver-head"><tr><th><span class="metal-label"><span class="metal-badge silver-badge">▰</span>Zilvergehalte</span></th><th>Inkoopprijs per kilogram</th></tr></thead><tbody>{zilverregels}</tbody></table></div>
+  </section>
+  <aside>
+    <h2 class="market-title">Marktbewegingen (troy ounce)</h2>
+    <div class="charts">
+      <div class="chart-card"><div class="chart-top"><span class="chart-name">Goud (troy oz)</span><span class="quote">{usd_per_ounce(goud_usd)} {percentage_html(goud_pct)}</span></div><span class="period">24u</span>{goud_chart}</div>
+      <div class="chart-card silver-card"><div class="chart-top"><span class="chart-name">Zilver (troy oz)</span><span class="quote">{usd_per_ounce(zilver_usd)} {percentage_html(zilver_pct)}</span></div><span class="period">24u</span>{zilver_chart}</div>
+    </div>
+  </aside>
 </div>
-<section class="info-bar"><div class="info-text"><span class="info-symbol">ⓘ</span><span>Koersen kunnen gedurende de dag wijzigen. De uiteindelijke uitbetaling volgt na controle en analyse.</span></div><div class="updated">Laatst bijgewerkt: {bijgewerkt_tekst}</div></section>
+<section class="info-bar"><div class="info-text"><span class="info-symbol">i</span><span>Koersen kunnen gedurende de dag wijzigen. De uiteindelijke uitbetaling volgt na controle en analyse.</span></div><div class="updated">Laatst bijgewerkt: {bijgewerkt_tekst}</div></section>
 </main>
-<footer class="footer"><div class="footer-inner"><div class="trust"><span class="trust-icon">♢</span><div><strong>Betrouwbaar & transparant</strong><span>Eerlijke inkoop, duidelijke prijzen</span></div></div><div class="trust"><span class="trust-icon">⚖</span><div><strong>Actuele marktprijzen</strong><span>Dagelijks afgestemd op de markt</span></div></div><div class="trust"><span class="trust-icon">✹</span><div><strong>Ervaring & vakbekwaam</strong><span>Jarenlange expertise in edelmetalen</span></div></div></div></footer>
+<footer class="footer"><div class="footer-inner">
+  <div class="trust"><span class="trust-icon">♢</span><div><strong>Betrouwbaar &amp; transparant</strong><span>Eerlijke inkoop, duidelijke prijzen</span></div></div>
+  <div class="trust"><span class="trust-icon">⚖</span><div><strong>Actuele marktprijzen</strong><span>Dagelijks afgestemd op de markt</span></div></div>
+  <div class="trust"><span class="trust-icon">✹</span><div><strong>Ervaring &amp; vakbekwaam</strong><span>Jarenlange expertise in edelmetalen</span></div></div>
+</div></footer>
 </body></html>'''
-
 
 def main() -> None:
     goudmarges = laad_margepercentages("ROONA_MARGES_JSON", GOUD_GEHALTES)
