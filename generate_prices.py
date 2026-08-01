@@ -316,10 +316,10 @@ def percentage_html(percentage: Decimal) -> str:
 def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgewerkt):
     goudregels = maak_tabelregels(goudprijzen)
     zilverregels = maak_tabelregels(zilverprijzen)
-    goud_chart = maak_svg_chart(historie, "gold_usd", "#c99200", "#f4e4b9")
-    zilver_chart = maak_svg_chart(historie, "silver_usd", "#92989d", "#eceeef")
-    goud_pct = verandering_percentage(historie, "gold_usd")
-    zilver_pct = verandering_percentage(historie, "silver_usd")
+    goud_chart = maak_svg_chart(historie, "gold_usd_oz", "#c99200", "#f4e4b9")
+zilver_chart = maak_svg_chart(historie, "silver_usd_oz", "#92989d", "#eceeef")
+goud_pct = verandering_percentage(historie, "gold_usd_oz")
+zilver_pct = verandering_percentage(historie, "silver_usd_oz")
     bijgewerkt_tekst = bijgewerkt.astimezone(AMSTERDAM).strftime("%d-%m-%Y om %H:%M")
 
     return f'''<!doctype html>
