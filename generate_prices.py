@@ -1,4 +1,6 @@
 import html
+"""Roona prijspagina: exact ontwerp, charts rechts op desktop, zonder logo."""
+
 import json
 import os
 import time
@@ -28,7 +30,6 @@ TROY_OUNCE_IN_GRAM = Decimal("31.1034768")
 GRAM_PER_KILO = Decimal("1000")
 AMSTERDAM = ZoneInfo("Europe/Amsterdam")
 
-ROONA_LOGO_BASE64 = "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"
 
 GOUD_GEHALTES = (
     ("24 karaat", "999", "24", Decimal("0.999")),
@@ -317,9 +318,9 @@ def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgew
     goudregels = maak_tabelregels(goudprijzen)
     zilverregels = maak_tabelregels(zilverprijzen)
     goud_chart = maak_svg_chart(historie, "gold_usd_oz", "#c99200", "#f4e4b9")
-zilver_chart = maak_svg_chart(historie, "silver_usd_oz", "#92989d", "#eceeef")
-goud_pct = verandering_percentage(historie, "gold_usd_oz")
-zilver_pct = verandering_percentage(historie, "silver_usd_oz")
+    zilver_chart = maak_svg_chart(historie, "silver_usd_oz", "#92989d", "#eceeef")
+    goud_pct = verandering_percentage(historie, "gold_usd_oz")
+    zilver_pct = verandering_percentage(historie, "silver_usd_oz")
     bijgewerkt_tekst = bijgewerkt.astimezone(AMSTERDAM).strftime("%d-%m-%Y om %H:%M")
 
     return f'''<!doctype html>
@@ -336,10 +337,9 @@ zilver_pct = verandering_percentage(historie, "silver_usd_oz")
 html,body{{margin:0;min-height:100%;background:radial-gradient(circle at 12% 4%,#fff 0,#faf8f4 35%,#f5f1ea 100%);color:var(--ink);font-family:Arial,Helvetica,sans-serif;line-height:1.45}}
 body{{padding-top:22px}}
 .page{{width:min(1120px,calc(100% - 32px));margin:0 auto}}
-.hero{{display:grid;grid-template-columns:minmax(0,1fr) 170px;gap:42px;align-items:start;padding:0 2px 18px}}
+.hero{{display:block;padding:0 2px 18px}}
 h1{{max-width:610px;margin:0 0 16px;font:500 clamp(42px,5.1vw,61px)/1.03 Georgia,"Times New Roman",serif;letter-spacing:-.035em;color:#0f2521}}
 .intro{{max-width:610px;margin:0;color:#4e5552;font-size:16px;line-height:1.75}}
-.logo{{width:150px;height:auto;justify-self:end;margin-top:0}}
 .status{{display:inline-flex;align-items:center;gap:10px;margin-top:15px;padding:8px 14px;border-radius:999px;background:#e8eee5;color:#285f39;font-size:14px;font-weight:700}}
 .status:before{{content:"";width:9px;height:9px;border-radius:50%;background:#208443}}
 .notice{{display:grid;grid-template-columns:52px 1fr;gap:18px;align-items:center;margin:0 0 16px;padding:17px 22px;border:1px solid #e2c779;border-radius:15px;background:rgba(255,252,246,.72)}}
@@ -390,8 +390,6 @@ svg{{display:block;width:100%;height:auto}}
 @media(max-width:820px){{
   .layout{{grid-template-columns:minmax(0,1.35fr) minmax(285px,.9fr);gap:20px}}
   .page,.footer-inner{{width:min(100% - 20px,1120px)}}
-  .hero{{grid-template-columns:minmax(0,1fr) 115px;gap:18px}}
-  .logo{{width:112px}}
   td,th{{padding-left:13px;padding-right:13px}}
   td:last-child{{font-size:18px}}
   .chart-card{{padding-left:12px;padding-right:12px}}
@@ -399,9 +397,8 @@ svg{{display:block;width:100%;height:auto}}
 @media(max-width:700px){{
   body{{padding-top:13px}}
   .page{{width:min(100% - 16px,1120px)}}
-  .hero{{display:block;position:relative;padding-bottom:15px}}
-  .logo{{position:absolute;right:4px;top:2px;width:76px}}
-  h1{{max-width:none;padding-right:82px;font-size:36px}}
+  .hero{{display:block;padding-bottom:15px}}
+  h1{{max-width:none;padding-right:0;font-size:36px}}
   .intro{{padding-right:0;font-size:15px}}
   .notice{{grid-template-columns:42px 1fr;padding:14px;gap:12px;align-items:start}}
   .notice-icon{{width:40px;height:40px}}
@@ -429,7 +426,6 @@ svg{{display:block;width:100%;height:auto}}
     <p class="intro">Onderstaande prijzen zijn indicatief. Goud wordt per gram weergegeven en zilver per kilogram. De definitieve waarde wordt vastgesteld na controle van gewicht en gehalte.</p>
     <div class="status">Actuele koers</div>
   </div>
-  <img class="logo" src="data:image/png;base64,{ROONA_LOGO_BASE64}" alt="Roona">
 </header>
 <section class="notice">
   <div class="notice-icon" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><path d="M24 4 39 10v11c0 10-6.2 18.3-15 23-8.8-4.7-15-13-15-23V10L24 4Z" stroke="currentColor" stroke-width="3"/><path d="m17 23 5 5 10-11" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
