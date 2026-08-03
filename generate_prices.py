@@ -331,6 +331,36 @@ def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgew
 <meta name="robots" content="noindex,nofollow,noarchive">
 <meta name="description" content="Actuele indicatieve goud- en zilverinkoopprijzen bij Roona.">
 <title>Actuele goud- en zilverinkoopprijzen | Roona</title>
+<script>
+(function() {{
+    function planVolgendeVerversing() {{
+        const nu = new Date();
+        const verversMinuten = [2, 17, 32, 47];
+
+        let volgende = new Date(nu);
+        const volgendeMinuut = verversMinuten.find(
+            minuut => minuut > nu.getMinutes()
+        );
+
+        if (volgendeMinuut !== undefined) {{
+            volgende.setMinutes(volgendeMinuut, 0, 0);
+        }} else {{
+            volgende.setHours(volgende.getHours() + 1);
+            volgende.setMinutes(2, 0, 0);
+        }}
+
+        const wachttijd = volgende.getTime() - nu.getTime();
+
+        setTimeout(function() {{
+            const url = new URL(window.location.href);
+            url.searchParams.set("refresh", Date.now().toString());
+            window.location.replace(url.toString());
+        }}, wachttijd);
+    }}
+
+    planVolgendeVerversing();
+}})();
+</script>
 <style>
 :root{{--paper:#f7f4ee;--paper-2:#fbf9f5;--ink:#151b19;--muted:#626864;--line:#ded7cc;--gold:#cc9708;--gold-soft:#f6ecd5;--silver:#989da1;--silver-soft:#eceeef;--green:#15843c;--red:#d7352b;--dark:#06221d}}
 *{{box-sizing:border-box}}
