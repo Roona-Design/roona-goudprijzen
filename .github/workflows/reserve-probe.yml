@@ -3,47 +3,83 @@ on:
   push:
     branches: [roona-reserve-probe]
     paths: ['.github/workflows/reserve-probe.yml']
-permissions: {}
+permissions:
+  contents: read
 jobs:
   probe:
     runs-on: ubuntu-latest
-    timeout-minutes: 2
+    timeout-minutes: 3
     steps:
-      - name: Validate gold and silver feed without publishing
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test full failover and unchanged pricing without publishing
         shell: bash
         run: |
           python3 - <<'PY'
+          import importlib.util
           import json
-          from datetime import datetime, timezone
-          from decimal import Decimal
-          from urllib.request import Request, urlopen
-
-          req = Request('https://standardbullion.com/spot-prices.json', headers={'Accept': 'application/json', 'User-Agent': 'Roona-Reserve-Feed-Probe/1.0'})
-          with urlopen(req, timeout=15) as response:
-              if response.status != 200:
-                  raise SystemExit('Non-200 response')
-              raw = response.read(65537)
-          if len(raw) > 65536:
-              raise SystemExit('Unexpected response size')
-          data = json.loads(raw, parse_float=Decimal, parse_int=Decimal)
-          if data.get('unit') != 'USD per troy ounce':
-              raise SystemExit('Unexpected unit')
-          quoted_at = datetime.fromisoformat(data['updated'].replace('Z', '+00:00'))
-          if quoted_at.tzinfo is None:
-              raise SystemExit('Missing timezone')
-          age = (datetime.now(timezone.utc) - quoted_at).total_seconds()
-          if not -60 <= age <= 900:
-              raise SystemExit('Quote timestamp is outside validation window')
-          for symbol, low, high in [('XAU', 500, 10000), ('XAG', 5, 500)]:
-              rows = [item for item in data['metals'] if item['symbol'] == symbol]
-              if len(rows) != 1:
-                  raise SystemExit(f'{symbol}: missing or duplicate')
-              bid, ask = (rows[0][key] for key in ('bid', 'ask'))
-              if not all(isinstance(n, Decimal) and n.is_finite() for n in (bid, ask)) or not 0 < bid <= ask:
-                  raise SystemExit(f'{symbol}: invalid quote')
-              mid = (bid + ask) / 2
-              if not low <= mid <= high or (ask - bid) / mid > Decimal('0.015'):
-                  raise SystemExit(f'{symbol}: invalid magnitude or spread')
-              print(f'{symbol}: quote validation passed')
-          print(f'Feed timestamp verified ({quoted_at.isoformat()}); no publish step.')
+          import os
+          import subprocess
+          import tempfile
+          from datetime import datetime, timedelta, timezone
+          from decimal import Decimal as D
+          from pathlib import Path
+          from unittest.mock import patch
+          import generate_prices as p
+          
+          baseline = subprocess.check_output(['git', 'show', 'd0ed99b99d24e35b375f2ab8af73ce2ffd77cb8c:generate_prices.py'], text=True)
+          old = {'__name__': 'baseline'}
+          exec(compile(baseline, 'baseline', 'exec'), old)
+          for name in ['GOUD_GEHALTES', 'ZILVER_GEHALTES', 'TROY_OUNCE_IN_GRAM', 'GRAM_PER_KILO']:
+              assert getattr(p, name) == old[name], name
+          for rates in ([D('112.415'), D('1334.501')], [D('110.01999'), D('1285.8899')]):
+              for i, gehalte in enumerate([p.GOUD_GEHALTES, p.ZILVER_GEHALTES]):
+                  fake = {row[2]: D('13.25') + j for j, row in enumerate(gehalte)}
+                  assert p.bereken_prijzen(rates[i], fake, gehalte) == old['bereken_prijzen'](rates[i], fake, gehalte)
+                  os.environ[['ROONA_MARGES_JSON', 'ROONA_ZILVER_MARGES_JSON'][i]] = json.dumps({k: str(v) for k,v in fake.items()})
+          
+          now = datetime(2026, 12, 10, 11, 0, tzinfo=timezone.utc)
+          good = lambda url, sym, n, low, high: ((D('3910') if sym == 'XAU' else D('46')), now)
+          stale = lambda url, sym, n, low, high: (good(url,sym,n,low,high)[0], now-timedelta(hours=3))
+          feed = {'source': p.SOURCE_RESERVE, 'unit':'USD per troy ounce', 'updated':now.isoformat(), 'metals': [dict(symbol='XAU', bid='3796', ask='3804'),dict(symbol='XAG', bid='44.95', ask='45.05')]}
+          with patch.object(p,'haal_metaalprijs_usd_op',side_effect=good), patch.object(p,'haal_json_op',side_effect=AssertionError('Reserve should not be used')):
+              assert p.kies_koersen(now)[-1] == p.SOURCE_GOLD_API
+          with patch.object(p,'haal_metaalprijs_usd_op',side_effect=stale), patch.object(p,'haal_json_op',return_value=feed):
+              assert p.kies_koersen(now) == (D('3800'), now, D('45'), now, p.SOURCE_RESERVE)
+          with patch.object(p,'haal_metaalprijs_usd_op',side_effect=RuntimeError('simulated HTTP 404')), patch.object(p,'haal_json_op',return_value=feed):
+              fallback = p.kies_koersen(now)
+              assert fallback[-1] == p.SOURCE_RESERVE
+          with patch.object(p,'haal_metaalprijs_usd_op',side_effect=good):
+              assert p.kies_koersen(now)[-1] == p.SOURCE_GOLD_API
+          
+          bad = [dict(feed, unit='EUR/kg'),dict(feed, updated=(now-timedelta(hours=1)).isoformat()),dict(feed, updated=(now+timedelta(hours=1)).isoformat()),dict(feed, metals=feed['metals'][:1]),dict(feed, metals=[dict(symbol='XAU',bid='0',ask='3804'), feed['metals'][1]]),dict(feed, metals=[dict(symbol='XAU',bid='3100',ask='4000'), feed['metals'][1]])]
+          for fixture in bad:
+              with patch.object(p,'haal_metaalprijs_usd_op',side_effect=stale), patch.object(p,'haal_json_op',return_value=fixture):
+                  try: p.kies_koersen(now)
+                  except RuntimeError as err: assert 'geen prijsupdate' in str(err)
+                  else: raise AssertionError('Invalid data accepted')
+          
+          with tempfile.TemporaryDirectory() as tmp:
+              out = Path(tmp)
+              with patch.object(p,'OUTPUT_MAP',out), patch.object(p,'kies_koersen',return_value=fallback), patch.object(p,'haal_usd_naar_eur_op',return_value=(D('0.91912'),'2026-12-09','ECB')), patch.object(p,'laad_bestaande_historie',return_value=[]):
+                  p.main()
+              page = (out/'index.html').read_text(encoding='utf-8')
+              data = json.loads((out/'data.json').read_text(encoding='utf-8'))
+              assert 'Data by Standard Bullion</a>' in page and 'roona-koerswaarschuwing' in page
+              assert data['price_source'] == p.SOURCE_RESERVE and data['price_basis'] == 'midpoint'
+              assert len(data['gold_prices']) == 7 and len(data['silver_prices']) == 5
+              assert json.loads((out/'history.json').read_text(encoding='utf-8'))['points'] == []
+              assert 'bid' not in data and 'ask' not in data
+              def snapshot(): return {f.name: f.read_bytes() for f in out.iterdir()}
+              before = snapshot()
+              with patch.object(p,'OUTPUT_MAP',out), patch.object(p,'kies_koersen',side_effect=RuntimeError('simulated double failure')):
+                  try: p.main()
+                  except RuntimeError: pass
+                  else: raise AssertionError('Double failure did not stop publishing')
+              assert snapshot() == before
+          live = p.standaard_bullion_paar(None)
+          assert live[-1] == p.SOURCE_RESERVE
+          print('PASS: primary, stale/HTTP-404 failover, recovery, six invalid cases, exact price regression, rendering and no overwrite on double failure. Live reserve timestamps validated; no deployment.')
           PY
