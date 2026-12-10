@@ -156,6 +156,70 @@ def haal_metaalprijs_usd_op(url, symbool, metaalnaam, minimum, maximum):
     return prijs, parse_iso_tijd(gegevens.get("updatedAt"), metaalnaam)
 
 
+STANDARD_BULLION_URL = "https://standardbullion.com/spot-prices.json"
+SOURCE_GOLD_API = "Gold API"
+SOURCE_RESERVE = "Standard Bullion"
+
+
+def markt_normaal_open(nu):
+    lokaal = nu.astimezone(ZoneInfo("America/New_York"))
+    dag, uur = lokaal.weekday(), lokaal.hour
+    return (dag < 4 and uur != 17) or (dag == 4 and uur < 17) or (dag == 6 and uur >= 18)
+
+
+def controleer_koerstijd(tijdstip, nu, max_minuten=None):
+    leeftijd = nu - tijdstip
+    if leeftijd < -timedelta(minutes=1):
+        raise RuntimeError("Koerstijd ligt in de toekomst.")
+    if max_minuten is not None and leeftijd > timedelta(minutes=max_minuten):
+        raise RuntimeError("Koers is te oud.")
+
+
+def standaard_bullion_paar(nu):
+    gegevens = haal_json_op(STANDARD_BULLION_URL, pogingen=1)
+    if not isinstance(gegevens, dict) or gegevens.get("source") != SOURCE_RESERVE or gegevens.get("unit") != "USD per troy ounce":
+        raise RuntimeError("Reservebron of eenheid is ongeldig.")
+    tijd = parse_iso_tijd(gegevens.get("updated"), "reserve")
+    controleer_koerstijd(tijd, nu or datetime.now(timezone.utc), 15)
+    metalen = gegevens.get("metals")
+    if not isinstance(metalen, list):
+        raise RuntimeError("Geen geldige metaalgegevens bij reservebron.")
+    uit = []
+    for symbool, minimum, maximum in (("XAU", Decimal("500"), Decimal("10000")), ("XAG", Decimal("5"), Decimal("500"))):
+        regels = [m for m in metalen if isinstance(m, dict) and m.get("symbol") == symbool]
+        if len(regels) != 1:
+            raise RuntimeError(f"Reservekoers {symbool} ontbreekt of is dubbel.")
+        try:
+            bied, laat = (Decimal(str(regels[0][kant])) for kant in ("bid", "ask"))
+        except (KeyError, InvalidOperation, TypeError, ValueError) as fout:
+            raise RuntimeError(f"Ongeldige reservekoers voor {symbool}.") from fout
+        if not (bied.is_finite() and laat.is_finite() and 0 < bied <= laat):
+            raise RuntimeError(f"Ongeldige bied- of laatprijs voor {symbool}.")
+        midden = (bied + laat) / 2
+        if not minimum <= midden <= maximum or (laat - bied) / midden > Decimal("0.015"):
+            raise RuntimeError(f"Reservekoers {symbool} ligt buiten de veiligheidsgrenzen.")
+        uit.extend((midden, tijd))
+    return (*uit, SOURCE_RESERVE)
+
+
+def kies_koersen(nu=None):
+    try:
+        goud, goudtijd = haal_metaalprijs_usd_op(GOUD_USD_URL, "XAU", "goud", Decimal("500"), Decimal("10000"))
+        zilver, zilvertijd = haal_metaalprijs_usd_op(ZILVER_USD_URL, "XAG", "zilver", Decimal("5"), Decimal("500"))
+        controle_nu = nu or datetime.now(timezone.utc)
+        for koers, tijdstip in ((goud, goudtijd), (zilver, zilvertijd)):
+            if not koers.is_finite() or koers <= 0:
+                raise RuntimeError("Ongeldige hoofdkoers.")
+            controleer_koerstijd(tijdstip, controle_nu, 30 if markt_normaal_open(controle_nu) else None)
+        return goud, goudtijd, zilver, zilvertijd, SOURCE_GOLD_API
+    except (RuntimeError, ValueError, TypeError, AttributeError, InvalidOperation) as hoofd_fout:
+        print(f"Hoofdbron niet bruikbaar: {hoofd_fout}")
+    try:
+        return standaard_bullion_paar(nu)
+    except (RuntimeError, ValueError, TypeError, AttributeError, InvalidOperation) as reserve_fout:
+        raise RuntimeError("Beide koersbronnen onbruikbaar; geen prijsupdate of publicatie.") from reserve_fout
+
+
 def haal_usd_naar_eur_op():
     fouten = []
     for url, bron in WISSELKOERS_URLS:
@@ -195,7 +259,7 @@ def laad_bestaande_historie() -> list[dict]:
         return []
 
 
-def werk_historie_bij(goud_usd: Decimal, zilver_usd: Decimal, nu: datetime) -> list[dict]:
+def werk_historie_bij(goud_usd: Decimal, zilver_usd: Decimal, nu: datetime, opnemen=True) -> list[dict]:
     grens = nu - timedelta(hours=24)
     geldige_punten = []
 
@@ -213,11 +277,12 @@ def werk_historie_bij(goud_usd: Decimal, zilver_usd: Decimal, nu: datetime) -> l
                 "silver_usd_oz": str(zilver),
             })
 
-    geldige_punten.append({
-        "timestamp": nu.isoformat(),
-        "gold_usd_oz": str(goud_usd),
-        "silver_usd_oz": str(zilver_usd),
-    })
+    if opnemen:
+        geldige_punten.append({
+            "timestamp": nu.isoformat(),
+            "gold_usd_oz": str(goud_usd),
+            "silver_usd_oz": str(zilver_usd),
+        })
 
     geldige_punten.sort(key=lambda punt: punt["timestamp"])
     return geldige_punten[-120:]
@@ -314,7 +379,7 @@ def percentage_html(percentage: Decimal) -> str:
     return f'<span class="change {css}">{pijl} {decimaal_nl(abs(percentage), 2)}%</span>'
 
 
-def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgewerkt):
+def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgewerkt, koers_tijd, koersbron):
     goudregels = maak_tabelregels(goudprijzen)
     zilverregels = maak_tabelregels(zilverprijzen)
     goud_chart = maak_svg_chart(historie, "gold_usd_oz", "#c99200", "#f4e4b9")
@@ -322,6 +387,13 @@ def maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgew
     goud_pct = verandering_percentage(historie, "gold_usd_oz")
     zilver_pct = verandering_percentage(historie, "silver_usd_oz")
     bijgewerkt_tekst = bijgewerkt.astimezone(AMSTERDAM).strftime("%d-%m-%Y om %H:%M")
+    koers_tekst = koers_tijd.astimezone(AMSTERDAM).strftime("%d-%m-%Y om %H:%M")
+    oud = bijgewerkt - koers_tijd > timedelta(minutes=45)
+    status_tekst = "Laatste beschikbare koers" if oud else "Actuele koers"
+    bronnoot = (' · <a href="https://standardbullion.com/market-data">Data by Standard Bullion</a>'
+                ' · 24u-grafieken tonen de historie van de hoofdbron.') if koersbron == SOURCE_RESERVE else ""
+    goud_verandering = "" if koersbron == SOURCE_RESERVE else percentage_html(goud_pct)
+    zilver_verandering = "" if koersbron == SOURCE_RESERVE else percentage_html(zilver_pct)
 
     return f'''<!doctype html>
 <html lang="nl">
@@ -454,7 +526,7 @@ svg{{display:block;width:100%;height:auto}}
   <div>
     <h1>Actuele goud- en zilverinkoopprijzen</h1>
     <p class="intro">Onderstaande prijzen zijn indicatief. Goud wordt per gram weergegeven en zilver per kilogram. De definitieve waarde wordt vastgesteld na controle van gewicht en gehalte.</p>
-    <div class="status">Actuele koers</div>
+    <div class="status" id="roona-koersstatus">{status_tekst}</div>
   </div>
 </header>
 <section class="notice">
@@ -469,12 +541,29 @@ svg{{display:block;width:100%;height:auto}}
   <aside>
     <h2 class="market-title">Marktbewegingen (troy ounce)</h2>
     <div class="charts">
-      <div class="chart-card"><div class="chart-top"><span class="chart-name">Goud (troy oz)</span><span class="quote">{usd_per_ounce(goud_usd)} {percentage_html(goud_pct)}</span></div><span class="period">24u</span>{goud_chart}</div>
-      <div class="chart-card silver-card"><div class="chart-top"><span class="chart-name">Zilver (troy oz)</span><span class="quote">{usd_per_ounce(zilver_usd)} {percentage_html(zilver_pct)}</span></div><span class="period">24u</span>{zilver_chart}</div>
+      <div class="chart-card"><div class="chart-top"><span class="chart-name">Goud (troy oz)</span><span class="quote">{usd_per_ounce(goud_usd)} {goud_verandering}</span></div><span class="period">24u</span>{goud_chart}</div>
+      <div class="chart-card silver-card"><div class="chart-top"><span class="chart-name">Zilver (troy oz)</span><span class="quote">{usd_per_ounce(zilver_usd)} {zilver_verandering}</span></div><span class="period">24u</span>{zilver_chart}</div>
     </div>
   </aside>
 </div>
-<section class="info-bar"><div class="info-text"><span class="info-symbol">i</span><span>Koersen kunnen gedurende de dag wijzigen. De uiteindelijke uitbetaling volgt na controle en analyse.</span></div><div class="updated">Laatst bijgewerkt: {bijgewerkt_tekst}</div></section>
+<section class="info-bar"><div class="info-text"><span class="info-symbol">i</span><span>Koersen kunnen gedurende de dag wijzigen. De uiteindelijke uitbetaling volgt na controle en analyse.</span></div><div class="updated">Laatst bijgewerkt: {bijgewerkt_tekst}<br>Koerstijd: <time id="roona-koerstijd" datetime="{koers_tijd.isoformat()}">{koers_tekst}</time>{bronnoot}</div></section>
+<p id="roona-koerswaarschuwing" role="status" {"" if oud else "hidden"}>Deze koersen zijn ouder dan 45 minuten. Vraag ons naar de actuele inkoopprijs.</p>
+<script>
+(function () {{
+  const tijd = document.getElementById('roona-koerstijd');
+  const melding = document.getElementById('roona-koerswaarschuwing');
+  const label = document.getElementById('roona-koersstatus');
+  function toonKoersleeftijd() {{
+    const epoch = Date.parse(tijd.dateTime);
+    if (!Number.isFinite(epoch) || Date.now() - epoch > 45 * 60 * 1000) {{
+      melding.hidden = false;
+      label.textContent = 'Laatste beschikbare koers';
+    }}
+  }}
+  toonKoersleeftijd();
+  setInterval(toonKoersleeftijd, 60000);
+}})();
+</script>
 </main>
 <footer class="footer"><div class="footer-inner">
   <div class="trust"><span class="trust-icon">♢</span><div><strong>Betrouwbaar &amp; transparant</strong><span>Eerlijke inkoop, duidelijke prijzen</span></div></div>
@@ -487,8 +576,8 @@ def main() -> None:
     goudmarges = laad_margepercentages("ROONA_MARGES_JSON", GOUD_GEHALTES)
     zilvermarges = laad_margepercentages("ROONA_ZILVER_MARGES_JSON", ZILVER_GEHALTES)
 
-    goud_usd, goud_koers_tijd = haal_metaalprijs_usd_op(GOUD_USD_URL, "XAU", "goud", Decimal("500"), Decimal("10000"))
-    zilver_usd, zilver_koers_tijd = haal_metaalprijs_usd_op(ZILVER_USD_URL, "XAG", "zilver", Decimal("5"), Decimal("500"))
+    goud_usd, goud_koers_tijd, zilver_usd, zilver_koers_tijd, koersbron = kies_koersen()
+    koers_tijd = min(goud_koers_tijd, zilver_koers_tijd)
     usd_naar_eur, wisselkoersdatum, wisselkoersbron = haal_usd_naar_eur_op()
 
     fijn_goud_eur_per_gram = goud_usd * usd_naar_eur / TROY_OUNCE_IN_GRAM
@@ -502,10 +591,10 @@ def main() -> None:
     goudprijzen = bereken_prijzen(fijn_goud_eur_per_gram, goudmarges, GOUD_GEHALTES)
     zilverprijzen = bereken_prijzen(fijn_zilver_eur_per_kilo, zilvermarges, ZILVER_GEHALTES)
     bijgewerkt = datetime.now(timezone.utc)
-    historie = werk_historie_bij(goud_usd, zilver_usd, bijgewerkt)
+    historie = werk_historie_bij(goud_usd, zilver_usd, bijgewerkt, opnemen=koersbron != SOURCE_RESERVE)
 
     OUTPUT_MAP.mkdir(parents=True, exist_ok=True)
-    (OUTPUT_MAP / "index.html").write_text(maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgewerkt), encoding="utf-8")
+    (OUTPUT_MAP / "index.html").write_text(maak_html(goudprijzen, zilverprijzen, historie, goud_usd, zilver_usd, bijgewerkt, koers_tijd, koersbron), encoding="utf-8")
     (OUTPUT_MAP / "robots.txt").write_text("User-agent: *\nDisallow: /\n", encoding="utf-8")
     (OUTPUT_MAP / ".nojekyll").write_text("", encoding="utf-8")
     (OUTPUT_MAP / "history.json").write_text(json.dumps({"updated_at": bijgewerkt.isoformat(), "points": historie}, indent=2, ensure_ascii=False), encoding="utf-8")
@@ -513,6 +602,9 @@ def main() -> None:
         "updated_at": bijgewerkt.isoformat(),
         "gold_quote_time": goud_koers_tijd.isoformat(),
         "silver_quote_time": zilver_koers_tijd.isoformat(),
+        "price_source": koersbron,
+        "price_source_url": "https://standardbullion.com/market-data" if koersbron == SOURCE_RESERVE else "https://gold-api.com/",
+        "price_basis": "midpoint" if koersbron == SOURCE_RESERVE else "provider_spot",
         "exchange_rate_date": wisselkoersdatum,
         "exchange_rate_source": wisselkoersbron,
         "gold_spot_usd_per_troy_ounce": str(goud_usd),
@@ -523,7 +615,7 @@ def main() -> None:
         "silver_prices": zilverprijzen,
     }, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print("Roona-prijspagina met 24-uursgrafieken succesvol gemaakt.")
+    print(f"Roona-prijspagina gemaakt; koersbron: {koersbron}, koerstijd: {koers_tijd.isoformat()}.")
     print(f"Fijn goud: {geld(fijn_goud_eur_per_gram)} per gram.")
     print(f"Fijn zilver: {geld(fijn_zilver_eur_per_kilo)} per kilogram.")
     print(f"Historische koerspunten: {len(historie)}.")
