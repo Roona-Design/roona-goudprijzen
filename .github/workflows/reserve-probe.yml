@@ -1,0 +1,49 @@
+name: Reserve-feed probe (no deploy)
+on:
+  push:
+    branches: [roona-reserve-probe]
+    paths: ['.github/workflows/reserve-probe.yml']
+permissions: {}
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Validate gold and silver feed without publishing
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json
+          from datetime import datetime, timezone
+          from decimal import Decimal
+          from urllib.request import Request, urlopen
+
+          req = Request('https://standardbullion.com/spot-prices.json', headers={'Accept': 'application/json', 'User-Agent': 'Roona-Reserve-Feed-Probe/1.0'})
+          with urlopen(req, timeout=15) as response:
+              if response.status != 200:
+                  raise SystemExit('Non-200 response')
+              raw = response.read(65537)
+          if len(raw) > 65536:
+              raise SystemExit('Unexpected response size')
+          data = json.loads(raw, parse_float=Decimal, parse_int=Decimal)
+          if data.get('unit') != 'USD per troy ounce':
+              raise SystemExit('Unexpected unit')
+          quoted_at = datetime.fromisoformat(data['updated'].replace('Z', '+00:00'))
+          if quoted_at.tzinfo is None:
+              raise SystemExit('Missing timezone')
+          age = (datetime.now(timezone.utc) - quoted_at).total_seconds()
+          if not -60 <= age <= 900:
+              raise SystemExit('Quote timestamp is outside validation window')
+          for symbol, low, high in [('XAU', 500, 10000), ('XAG', 5, 500)]:
+              rows = [item for item in data['metals'] if item['symbol'] == symbol]
+              if len(rows) != 1:
+                  raise SystemExit(f'{symbol}: missing or duplicate')
+              bid, ask = (rows[0][key] for key in ('bid', 'ask'))
+              if not all(isinstance(n, Decimal) and n.is_finite() for n in (bid, ask)) or not 0 < bid <= ask:
+                  raise SystemExit(f'{symbol}: invalid quote')
+              mid = (bid + ask) / 2
+              if not low <= mid <= high or (ask - bid) / mid > Decimal('0.015'):
+                  raise SystemExit(f'{symbol}: invalid magnitude or spread')
+              print(f'{symbol}: quote validation passed')
+          print(f'Feed timestamp verified ({quoted_at.isoformat()}); no publish step.')
+          PY
